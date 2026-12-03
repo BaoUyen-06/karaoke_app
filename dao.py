@@ -1,9 +1,10 @@
 import json, hashlib, math
 from flask_login import UserMixin
-from model import PhongHat, DatPhong, NhanVien, KhachHang, DichVu, HoaDon, LichSuSD, ThemDichVu
+from model import PhongHat, DatPhong, NhanVien, KhachHang, DichVu, HoaDon, LichSuSD, ThemDichVu,UserRoles
 from datetime import datetime, date, timedelta
 from decimal import Decimal
-
+from db import db, app
+from sqlalchemy import func,extract
 
 from model import db
 from query import (type_room_text, booking_history_cus,get_all_services_text,get_booking_by_id_text,get_ordered_items_text,get_hoadon_by_booking_text
@@ -31,7 +32,7 @@ def get_user_by_id(user_id):
     if str_id.startswith('KH_'):
         kh=KhachHang.query.filter_by(MAKH=id).first()
         if kh:
-            return User(id=f'KH_{kh.MAKH}', name=kh.TENKH, username=kh.USERNAME, role='CLIENT', phone=kh.SDT)
+            return User(id=f'KH_{kh.MAKH}', name=kh.TENKH, username=kh.USERNAME, role=UserRoles.CLIENT, phone=kh.SDT)
     if str_id.startswith('NV_'):
         nv=NhanVien.query.filter_by(MANV=id).first()
         if nv:
@@ -78,7 +79,7 @@ def check_login(username = None, password = None):
 
     if customer and customer.PASSWORD:
         if verify_password(customer, password):
-            return User(id=f"KH_{customer.MAKH}", name=customer.TENKH, username=customer.USERNAME, role="CLIENT", phone=customer.SDT)
+            return User(id=f"KH_{customer.MAKH}", name=customer.TENKH, username=customer.USERNAME, role=UserRoles.CLIENT, phone=customer.SDT)
     # staff_owner = read_json_account("json/nhanvien_owner.json")
     staff = NhanVien.query.filter_by(USERNAME=username).first()
     if staff and staff.PASSWORD:
@@ -396,7 +397,7 @@ def thanh_toan_hoa_don(madat, phuong_thuc, user):
         if don.TRANGTHAI in ["Completed", "Complete"]:
             return False, "Đơn phòng này đã được thanh toán trước đó."
         manv = None
-        if user and hasattr(user, 'role') and user.role in ['STAFF', 'OWNER']:
+        if user and hasattr(user, 'role') and user.role in [UserRoles.STAFF, UserRoles.OWNER]:
             user_id_str = str(user.id)
             if user_id_str.startswith('NV_'):
                 manv = int(user_id_str[3:])
@@ -466,7 +467,93 @@ def hoa_don_hien_thi(don):
     # Bước 3: Nếu đơn chưa thanh toán thì tính toán hóa đơn tạm tính mới
     return tinh_tien_hoa_don_tong(don)
 
+# Thống kê theo ngày
+def stats_revenue_by_day(days=14):
+    ngay_col = func.date(HoaDon.NGAYLAPHD)
+    start_date = datetime.now() - timedelta(days=days)
+
+    return (
+        db.session.query(
+            ngay_col.label('ngay'),
+            func.count(HoaDon.MAHD).label('so_luot'),
+            func.sum(HoaDon.TIENGIO).label('tien_gio'),
+            func.sum(HoaDon.TIENDICHVU).label('tien_dv'),
+            func.sum(HoaDon.TONGTIEN).label('tong_doanh_thu')
+        )
+        .filter(HoaDon.NGAYLAPHD.isnot(None), HoaDon.NGAYLAPHD >= start_date)
+        .group_by(ngay_col)
+        .order_by(ngay_col.asc())
+        .all()
+    )
+
+#Thống kê theo tuần
+def stats_revenue_by_week(weeks=8):
+    year_col = func.year(HoaDon.NGAYLAPHD)
+    week_col = func.week(HoaDon.NGAYLAPHD, 1)
+    start_date = datetime.now() - timedelta(weeks=weeks)
+
+    return (
+        db.session.query(
+            year_col.label('nam'),
+            week_col.label('tuan'),
+            func.count(HoaDon.MAHD).label('so_luot'),
+            func.sum(HoaDon.TIENGIO).label('tien_gio'),
+            func.sum(HoaDon.TIENDICHVU).label('tien_dv'),
+            func.sum(HoaDon.TONGTIEN).label('tong_doanh_thu')
+        )
+        .filter(HoaDon.NGAYLAPHD.isnot(None), HoaDon.NGAYLAPHD >= start_date)
+        .group_by(year_col, week_col)
+        .order_by(year_col.asc(), week_col.asc())
+        .all()
+    )
+
+#thống kê xu hướng sửa dụng theo giờ
+def stats_usage_trend_by_hour():
+    hour_col = func.hour(DatPhong.GIOBATDAU)
+
+    return (
+        db.session.query(
+            hour_col.label('gio'),
+            func.count(DatPhong.MADATPHONG).label('so_luot'),
+            func.sum(DatPhong.SOLUONGNGUOI).label('tong_khach')
+        )
+        .filter(DatPhong.GIOBATDAU.isnot(None))
+        .group_by(hour_col)
+        .order_by(hour_col.asc())
+        .all()
+    )
+
+#lọc theo ds phòng
+def get_all_rooms_simple():
+    return PhongHat.query.order_by(PhongHat.TENPHONG.asc()).all()
+
+
+#lọc theo phòng
+def stats_revenue_by_room(maphong=None, days=30):
+    start_date = datetime.now() - timedelta(days=days)
+    query = (
+        db.session.query(
+            PhongHat.MAPHONG.label('maphong'),
+            PhongHat.TENPHONG.label('tenphong'),
+            func.count(HoaDon.MAHD).label('so_luot'),
+            func.sum(HoaDon.TIENGIO).label('tien_gio'),
+            func.sum(HoaDon.TIENDICHVU).label('tien_dv'),
+            func.sum(HoaDon.TONGTIEN).label('tong_doanh_thu')
+        )
+        .join(DatPhong, DatPhong.MAPHONG == PhongHat.MAPHONG)
+        .join(HoaDon, HoaDon.MADATPHONG == DatPhong.MADATPHONG)
+        .filter(HoaDon.NGAYLAPHD.isnot(None), HoaDon.NGAYLAPHD >= start_date)
+    )
+    if maphong:
+        query = query.filter(PhongHat.MAPHONG == int(maphong))
+
+    return (
+        query.group_by(PhongHat.MAPHONG, PhongHat.TENPHONG)
+        .order_by(PhongHat.TENPHONG.asc())
+        .all()
+    )
 if __name__== "__main__":
+
     # from db import app
     # with app.app_context():
     #     # user = get_user_by_id('NV_01')
@@ -484,3 +571,31 @@ if __name__== "__main__":
         # gio, phi=tinh_tien_phong("14:30", "15:32", 100000)
         # print(gio, phi)
     print(parse_datetime(current_datetime))
+    with app.app_context():
+        db.create_all()
+
+        if not KhachHang.query.filter_by(USERNAME="user").first():
+            add_user(name="user", phone="0396126274", username="user", password="123")
+            print("Đã tạo Khách hàng: user / 123")
+
+        if not NhanVien.query.filter_by(USERNAME="staff").first():
+            nv = NhanVien(
+                TENNV="staff",
+                USERNAME="staff",
+                PASSWORD=hashlib.md5("123".encode("utf-8")).hexdigest(),
+                ROLE="STAFF"
+            )
+            db.session.add(nv)
+            db.session.commit()
+            print("Đã tạo Nhân viên: staff / 123")
+
+        if not NhanVien.query.filter_by(USERNAME="owner").first():
+            owner = NhanVien(
+                TENNV="owner",
+                USERNAME="owner",
+                PASSWORD=hashlib.md5("123".encode("utf-8")).hexdigest(),
+                ROLE="OWNER"
+            )
+            db.session.add(owner)
+            db.session.commit()
+            print("Đã tạo Chủ quán: owner / 123")

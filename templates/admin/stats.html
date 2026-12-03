@@ -1,0 +1,115 @@
+{% extends 'admin/master.html' %}
+
+{% block body %}
+<div class="container" style="margin-top: 20px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+        <h3>Báo cáo doanh thu &amp; Xu hướng sử dụng</h3>
+        <div>
+            <a href="{{ url_for('mystatview.index', mode='day') }}"
+               class="btn {{ 'btn-primary' if mode == 'day' else 'btn-default' }}">
+                Theo Ngày
+            </a>
+            <a href="{{ url_for('mystatview.index', mode='week') }}"
+               class="btn {{ 'btn-primary' if mode == 'week' else 'btn-default' }}">
+                Theo Tuần
+            </a>
+            <a href="{{ url_for('mystatview.export', mode=mode) }}" class="btn btn-success">
+                Xuất Excel
+            </a>
+            <button onclick="window.print()" class="btn btn-danger">
+                Xuất PDF
+            </button>
+        </div>
+    </div>
+
+
+    <div class="row" style="margin-bottom: 25px;">
+        <div class="col-md-6">
+            <div class="panel panel-default" style="padding: 15px; border: 1px solid #ddd; border-radius: 6px;">
+                <h4 class="text-center">Doanh thu ({{ 'Theo Ngày' if mode == 'day' else 'Theo Tuần' }})</h4>
+                <canvas id="chartRevenue"
+                        data-labels="{% for r in stats_data %}{{ r.ngay if mode == 'day' else 'Tuần ' ~ r.tuan }}{{ ',' if not loop.last }}{% endfor %}"
+                        data-values="{% for r in stats_data %}{{ r.tong_doanh_thu or 0 }}{{ ',' if not loop.last }}{% endfor %}">
+                </canvas>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="panel panel-default" style="padding: 15px; border: 1px solid #ddd; border-radius: 6px;">
+                <h4 class="text-center">Xu hướng sử dụng theo khung giờ</h4>
+                <canvas id="chartUsage"
+                        data-labels="{% for h in hourly_trend %}{{ h.gio }}h{{ ',' if not loop.last }}{% endfor %}"
+                        data-values="{% for h in hourly_trend %}{{ h.so_luot }}{{ ',' if not loop.last }}{% endfor %}">
+                </canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bảng số liệu tổng hợp -->
+    <h4>Bảng tổng hợp chi tiết</h4>
+    <table class="table table-bordered table-striped">
+        <thead>
+        <tr>
+            <th>{{ 'Ngày' if mode == 'day' else 'Tuần' }}</th>
+            <th>Số lượt hát</th>
+            <th>Tiền giờ</th>
+            <th>Tiền dịch vụ</th>
+            <th>Tổng doanh thu</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% if stats_data %}
+        {% for r in stats_data %}
+        <tr>
+            <td>{{ r.ngay if mode == 'day' else 'Tuần ' ~ r.tuan }}</td>
+            <td>{{ r.so_luot }}</td>
+            <td>{{ "{:,.0f}".format(r.tien_gio or 0) }} đ</td>
+            <td>{{ "{:,.0f}".format(r.tien_dv or 0) }} đ</td>
+            <td><strong>{{ "{:,.0f}".format(r.tong_doanh_thu or 0) }} đ</strong></td>
+        </tr>
+        {% endfor %}
+        {% else %}
+        <tr>
+            <td colspan="5" class="text-center text-warning">
+                <strong>Không có dữ liệu báo cáo trong khoảng thời gian này</strong>
+            </td>
+        </tr>
+        {% endif %}
+        </tbody>
+    </table>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    function drawChart(canvasId, type, labelName, color) {
+        const el = document.getElementById(canvasId);
+        const rawLabels = el.dataset.labels;
+        const rawValues = el.dataset.values;
+
+        const labels = rawLabels ? rawLabels.split(',') : [];
+        const values = rawValues ? rawValues.split(',').map(Number) : [];
+
+        new Chart(el, {
+            type: type,
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: labelName,
+                    data: values,
+                    borderColor: color,
+                    backgroundColor: color + '33',
+                    fill: type === 'line',
+                    tension: 0.3
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {y: {beginAtZero: true}}
+            }
+        });
+    }
+
+    drawChart('chartRevenue', 'bar', 'Doanh thu (VNĐ)', '#337ab7');
+    drawChart('chartUsage', 'line', 'Số lượt đặt phòng', '#5cb85c');
+</script>
+{% endblock %}

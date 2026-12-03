@@ -1,6 +1,11 @@
 from db import db, app
 from flask_login import UserMixin
+from enum import Enum as RoleEnum
 
+class UserRoles(RoleEnum):
+    CLIENT="CLIENT"
+    STAFF="STAFF"
+    OWNER="OWNER"
 
 class KhachHang(db.Model, UserMixin):
     __tablename__ = 'KHACH_HANG'
@@ -22,7 +27,8 @@ class NhanVien(db.Model, UserMixin):
     TENNV = db.Column(db.String(100), nullable=False)
     USERNAME = db.Column(db.String(50), unique=True)
     PASSWORD = db.Column(db.String(255))
-    ROLE = db.Column(db.String(30))
+    #cập hật sang kiểu Enum
+    ROLE = db.Column(db.Enum(UserRoles), default=UserRoles.STAFF,nullable=False)
 
     def get_id(self):
         return str(self.MANV)
@@ -99,5 +105,7 @@ class LichSuSD(db.Model):
 
 if __name__ == '__main__':
     with app.app_context():
-        test = DatPhong.query.first()
-        print(test)
+        #test = DatPhong.query.first()
+        #print(test)
+        db.create_all()
+        print("Đã tạo bảng thành công")
