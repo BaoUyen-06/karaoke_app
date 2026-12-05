@@ -467,12 +467,15 @@ def hoa_don_hien_thi(don):
     # Bước 3: Nếu đơn chưa thanh toán thì tính toán hóa đơn tạm tính mới
     return tinh_tien_hoa_don_tong(don)
 
-# Thống kê theo ngày
-def stats_revenue_by_day(days=14):
+def get_all_rooms_simple():
+    return PhongHat.query.order_by(PhongHat.TENPHONG.asc()).all()
+
+# Thống kê doanh thu theo ngày (có lọc theo phòng)
+def stats_revenue_by_day(maphong=None, days=14):
     ngay_col = func.date(HoaDon.NGAYLAPHD)
     start_date = datetime.now() - timedelta(days=days)
 
-    return (
+    query = (
         db.session.query(
             ngay_col.label('ngay'),
             func.count(HoaDon.MAHD).label('so_luot'),
@@ -480,19 +483,21 @@ def stats_revenue_by_day(days=14):
             func.sum(HoaDon.TIENDICHVU).label('tien_dv'),
             func.sum(HoaDon.TONGTIEN).label('tong_doanh_thu')
         )
+        .join(DatPhong, DatPhong.MADATPHONG == HoaDon.MADATPHONG)
         .filter(HoaDon.NGAYLAPHD.isnot(None), HoaDon.NGAYLAPHD >= start_date)
-        .group_by(ngay_col)
-        .order_by(ngay_col.asc())
-        .all()
     )
+    if maphong:
+        query = query.filter(DatPhong.MAPHONG == int(maphong))
 
-#Thống kê theo tuần
-def stats_revenue_by_week(weeks=8):
+    return query.group_by(ngay_col).order_by(ngay_col.asc()).all()
+
+# Thống kê doanh thu theo tuần (có lọc theo phòng)
+def stats_revenue_by_week(maphong=None, weeks=8):
     year_col = func.year(HoaDon.NGAYLAPHD)
     week_col = func.week(HoaDon.NGAYLAPHD, 1)
     start_date = datetime.now() - timedelta(weeks=weeks)
 
-    return (
+    query = (
         db.session.query(
             year_col.label('nam'),
             week_col.label('tuan'),
@@ -501,35 +506,17 @@ def stats_revenue_by_week(weeks=8):
             func.sum(HoaDon.TIENDICHVU).label('tien_dv'),
             func.sum(HoaDon.TONGTIEN).label('tong_doanh_thu')
         )
+        .join(DatPhong, DatPhong.MADATPHONG == HoaDon.MADATPHONG)
         .filter(HoaDon.NGAYLAPHD.isnot(None), HoaDon.NGAYLAPHD >= start_date)
-        .group_by(year_col, week_col)
-        .order_by(year_col.asc(), week_col.asc())
-        .all()
     )
+    if maphong:
+        query = query.filter(DatPhong.MAPHONG == int(maphong))
 
-#thống kê xu hướng sửa dụng theo giờ
-def stats_usage_trend_by_hour():
-    hour_col = func.hour(DatPhong.GIOBATDAU)
+    return query.group_by(year_col, week_col).order_by(year_col.asc(), week_col.asc()).all()
 
-    return (
-        db.session.query(
-            hour_col.label('gio'),
-            func.count(DatPhong.MADATPHONG).label('so_luot'),
-            func.sum(DatPhong.SOLUONGNGUOI).label('tong_khach')
-        )
-        .filter(DatPhong.GIOBATDAU.isnot(None))
-        .group_by(hour_col)
-        .order_by(hour_col.asc())
-        .all()
-    )
-
-#lọc theo ds phòng
-def get_all_rooms_simple():
-    return PhongHat.query.order_by(PhongHat.TENPHONG.asc()).all()
-
-
-#lọc theo phòng
-def stats_revenue_by_room(maphong=None, days=30):
+# Thống kê doanh thu & xu hướng sử dụng theo từng phòng
+def stats_revenue_by_room(maphong=None, mode='day'):
+    days = 56 if mode == 'week' else 14
     start_date = datetime.now() - timedelta(days=days)
     query = (
         db.session.query(
@@ -552,6 +539,50 @@ def stats_revenue_by_room(maphong=None, days=30):
         .order_by(PhongHat.TENPHONG.asc())
         .all()
     )
+
+
+#lọc theo phòng
+def stats_revenue_by_room(maphong=None, mode='day'):
+    days = 56 if mode == 'week' else 14
+    start_date = datetime.now() - timedelta(days=days)
+    query = (
+        db.session.query(
+            PhongHat.MAPHONG.label('maphong'),
+            PhongHat.TENPHONG.label('tenphong'),
+            func.count(HoaDon.MAHD).label('so_luot'),
+            func.sum(HoaDon.TIENGIO).label('tien_gio'),
+            func.sum(HoaDon.TIENDICHVU).label('tien_dv'),
+            func.sum(HoaDon.TONGTIEN).label('tong_doanh_thu')
+        )
+        .join(DatPhong, DatPhong.MAPHONG == PhongHat.MAPHONG)
+        .join(HoaDon, HoaDon.MADATPHONG == DatPhong.MADATPHONG)
+        .filter(HoaDon.NGAYLAPHD.isnot(None), HoaDon.NGAYLAPHD >= start_date)
+    )
+    if maphong:
+        query = query.filter(PhongHat.MAPHONG == int(maphong))
+
+    return (
+        query.group_by(PhongHat.MAPHONG, PhongHat.TENPHONG)
+        .order_by(PhongHat.TENPHONG.asc())
+        .all()
+    )
+
+# Thống kê xu hướng sử dụng theo khung giờ (lọc theo phòng nếu có)
+def stats_usage_trend_by_hour(maphong=None):
+    cot_gio = extract('hour', func.coalesce(DatPhong.GIOBATDAU, HoaDon.NGAYLAPHD))
+
+    truy_van = (
+        db.session.query(
+            cot_gio.label('gio'),
+            func.count(HoaDon.MAHD).label('so_luot')
+        )
+        .join(HoaDon, HoaDon.MADATPHONG == DatPhong.MADATPHONG)
+        .filter(HoaDon.NGAYLAPHD.isnot(None))
+    )
+    if maphong:
+        truy_van = truy_van.filter(DatPhong.MAPHONG == int(maphong))
+
+    return truy_van.group_by(cot_gio).order_by(cot_gio.asc()).all()
 if __name__== "__main__":
 
     # from db import app

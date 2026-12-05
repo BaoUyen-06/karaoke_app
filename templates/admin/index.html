@@ -1,7 +1,7 @@
 {% extends 'layout/base.html' %}
 
 {% block content %}
-  {% if current_user.is_authenticated %}
+  {% if session.get('admin_verified') and current_user.is_authenticated %}
     <!-- ================= DÀNH CHO DANG NHAP THANH CONG ================= -->
     <h2 class="text-center mt-4">Trang quản trị Karaoke</h2>
     <p class="text-center">Chào mừng {{ current_user.TENNV or current_user.name }} quay trở lại!</p>

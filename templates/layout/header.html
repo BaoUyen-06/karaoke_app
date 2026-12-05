@@ -17,39 +17,37 @@
         <div class="collapse navbar-collapse" id="navbarNav">
             <ul class="navbar-nav me-auto">
                 {%if request.path.startswith('/admin')%}
-                {%if current_user.is_authenticated and current_user.role in [UserRoles.STAFF,UserRoles.OWNER] %}
+                {%if session.get('admin_verified') and current_user.is_authenticated and current_user.role in [UserRoles.STAFF,UserRoles.OWNER] %}
                 <li class="nav-item">
-                    <a class="nav-link" href="{{ url_for('dichvu.index_view') }}">Quản lý thực đơn</a>
+                    <a class="nav-link" href="{{ url_for('dichvu.index_view') }}">Menu management</a>
                 </li>
                 {% endif %}
-                {%if current_user.is_authenticated and current_user.role == UserRoles.OWNER%}
+                {%if session.get('admin_verified') and current_user.is_authenticated and current_user.role == UserRoles.OWNER%}
                 <li class="nav-item">
-                    <a class="nav-link" href="{{ url_for('mystatview.index') }}">Báo cáo</a>
+                    <a class="nav-link" href="{{ url_for('mystatview.index') }}">Report</a>
                 </li>
                 {% endif %}
                 {%else%}
                 <li class="nav-item">
-                    <a class="nav-link {{'active' if request.endpoint == 'home' else ''}}" href="/">Tìm phòng</a>
+                    <a class="nav-link {{'active' if request.endpoint == 'home' else ''}}" href="/">Find a room</a>
                 </li>
 
                 {% if current_user.is_authenticated %}
                 {% if current_user.role == UserRoles.CLIENT %}
                 <li class="nav-item">
-                    <a class="nav-link {{'active' if request.endpoint =='my_bookings' else ''}}" href="/my_bookings">Lịch
-                        sử đặt phòng</a>
+                    <a class="nav-link {{'active' if request.endpoint =='my_bookings' else ''}}" href="/my_bookings">My booking</a>
                 </li>
                 {% endif %}
 
                 {% if current_user.role in [UserRoles.STAFF, UserRoles.OWNER] %}
                 <li class="nav-item">
-                    <a class="nav-link {{'active' if request.endpoint =='reception' else ''}}" href="/reception">Quầy
-                        thu ngân</a>
+                    <a class="nav-link {{'active' if request.endpoint =='reception' else ''}}" href="/reception">Reception</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link {{'active' if request.endpoint =='menu' else ''}}" href="/menu">Thực đơn</a>
+                    <a class="nav-link {{'active' if request.endpoint =='menu' else ''}}" href="/menu">Food and drink</a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link text-warning fw-semibold" href="/admin">Quản trị (Admin)</a>
+                    <a class="nav-link text-warning fw-semibold" href="/admin-gate">Admin</a>
                 </li>
                 {% endif %}
                 {% endif %}
@@ -60,19 +58,19 @@
                 {% if current_user.is_authenticated %}
                 <div id="navUser" class="d-flex align-items-center">
             <span class="navbar-text text-light me-3" id="navUserInfo">
-              {{ current_user.name }} {% if current_user.role %} ({{ current_user.role|lower }}) {% endif %}
+              {{ current_user.name }} {% if current_user.role %} ({{ current_user.role.value|lower }}) {% endif %}
             </span>
                     {%if request.path.startswith('/admin') %}
-                    <a href="/admin/mylogoutview" class="btn btn-outline-light btn-sm" id="nutDangXuat">Đăng xuất</a>
+                    <a href="{{ url_for('mylogoutview.index') }}" class="btn btn-outline-light btn-sm" id="nutDangXuat">Log out</a>
                     {%else%}
-                    <a href="/logout" class="btn btn-outline-light btn-sm" id="nutDangXuat">Đăng xuất</a>
+                    <a href="/logout" class="btn btn-outline-light btn-sm" id="nutDangXuat">Log out</a>
                     {%endif%}
                 </div>
                 {% else %}
                 {%if not request.path.startswith('/admin')%}
                 <div id="navGuest">
-                    <a class="btn btn-outline-light btn-sm me-2" href="/login">Đăng nhập</a>
-                    <a class="btn btn-light btn-sm fw-semibold" href="/register">Đăng ký</a>
+                    <a class="btn btn-outline-light btn-sm me-2" href="/login">Login</a>
+                    <a class="btn btn-light btn-sm fw-semibold" href="/register">Register</a>
                 </div>
                 {%endif%}
                 {% endif %}

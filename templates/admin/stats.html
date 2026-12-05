@@ -1,115 +1,148 @@
 {% extends 'admin/master.html' %}
 
 {% block body %}
-<div class="container" style="margin-top: 20px;">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
-        <h3>Báo cáo doanh thu &amp; Xu hướng sử dụng</h3>
-        <div>
-            <a href="{{ url_for('mystatview.index', mode='day') }}"
-               class="btn {{ 'btn-primary' if mode == 'day' else 'btn-default' }}">
-                Theo Ngày
-            </a>
-            <a href="{{ url_for('mystatview.index', mode='week') }}"
-               class="btn {{ 'btn-primary' if mode == 'week' else 'btn-default' }}">
-                Theo Tuần
-            </a>
-            <a href="{{ url_for('mystatview.export', mode=mode) }}" class="btn btn-success">
-                Xuất Excel
-            </a>
-            <button onclick="window.print()" class="btn btn-danger">
-                Xuất PDF
-            </button>
+<div class="container-fluid py-3">
+  <!-- Thanh tiêu đề bên trái + Nút lọc bên phải giống hệt ảnh mẫu -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-4">
+    <h3 class="mb-2 mb-md-0">Revenue Report &amp; Usage Trends</h3>
+
+    <form method="GET" action="" class="form-inline">
+      <input type="hidden" name="mode" value="{{ mode }}">
+
+      <!-- Ô chọn phòng -->
+      <select name="room_id" class="form-control mr-2" onchange="this.form.submit()">
+        <option value="">All Rooms</option>
+        {% for r in rooms %}
+          <option value="{{ r.MAPHONG }}" {% if room_id|string == r.MAPHONG|string %}selected{% endif %}>
+            {{ r.TENPHONG }}
+          </option>
+        {% endfor %}
+      </select>
+
+      <!-- Nút Daily / Weekly -->
+      <a href="?mode=day&room_id={{ room_id }}"
+         class="btn mr-1 {{ 'btn-primary' if mode == 'day' else 'btn-light' }}">
+        Daily
+      </a>
+      <a href="?mode=week&room_id={{ room_id }}"
+         class="btn mr-2 {{ 'btn-primary' if mode == 'week' else 'btn-light' }}">
+        Weekly
+      </a>
+
+      <!-- Nút xuất file (chỉ hiện khi có dữ liệu) -->
+      {% if room_stats %}
+        <a href="{{ url_for('.export', mode=mode, room_id=room_id) }}" class="btn btn-success mr-1">
+          Export Excel
+        </a>
+        <button type="button" onclick="window.print()" class="btn btn-danger">
+          Export PDF
+        </button>
+      {% endif %}
+    </form>
+  </div>
+
+  <!-- Luồng ngoại lệ UC-04: Không có dữ liệu -->
+  {% if not room_stats %}
+    <div class="alert alert-warning text-center py-4">
+      <strong>No report data available for this period.</strong>
+    </div>
+  {% else %}
+    <!-- 2 Biểu đồ đặt cạnh nhau -->
+    <div class="row">
+      <div class="col-md-6 mb-4">
+        <div class="card p-3">
+          <h4 class="text-center mb-3">
+            Revenue ({{ 'Weekly' if mode == 'week' else 'Daily' }})
+          </h4>
+          <canvas id="revenueChart"></canvas>
         </div>
+      </div>
+
+      <div class="col-md-6 mb-4">
+        <div class="card p-3">
+          <h4 class="text-center mb-3">Usage Trend by Hour</h4>
+            <canvas id="usageTrendChart"></canvas>
+        </div>
+      </div>
     </div>
 
-
-    <div class="row" style="margin-bottom: 25px;">
-        <div class="col-md-6">
-            <div class="panel panel-default" style="padding: 15px; border: 1px solid #ddd; border-radius: 6px;">
-                <h4 class="text-center">Doanh thu ({{ 'Theo Ngày' if mode == 'day' else 'Theo Tuần' }})</h4>
-                <canvas id="chartRevenue"
-                        data-labels="{% for r in stats_data %}{{ r.ngay if mode == 'day' else 'Tuần ' ~ r.tuan }}{{ ',' if not loop.last }}{% endfor %}"
-                        data-values="{% for r in stats_data %}{{ r.tong_doanh_thu or 0 }}{{ ',' if not loop.last }}{% endfor %}">
-                </canvas>
-            </div>
-        </div>
-
-        <div class="col-md-6">
-            <div class="panel panel-default" style="padding: 15px; border: 1px solid #ddd; border-radius: 6px;">
-                <h4 class="text-center">Xu hướng sử dụng theo khung giờ</h4>
-                <canvas id="chartUsage"
-                        data-labels="{% for h in hourly_trend %}{{ h.gio }}h{{ ',' if not loop.last }}{% endfor %}"
-                        data-values="{% for h in hourly_trend %}{{ h.so_luot }}{{ ',' if not loop.last }}{% endfor %}">
-                </canvas>
-            </div>
-        </div>
-    </div>
-
-    <!-- Bảng số liệu tổng hợp -->
-    <h4>Bảng tổng hợp chi tiết</h4>
-    <table class="table table-bordered table-striped">
+    <!-- Bảng tổng hợp chi tiết ở dưới cùng giống hệt ảnh mẫu -->
+    <h4 class="mt-2 mb-3">Detailed Summary Table</h4>
+    <div class="table-responsive">
+      <table class="table table-bordered bg-white">
         <thead>
-        <tr>
-            <th>{{ 'Ngày' if mode == 'day' else 'Tuần' }}</th>
-            <th>Số lượt hát</th>
-            <th>Tiền giờ</th>
-            <th>Tiền dịch vụ</th>
-            <th>Tổng doanh thu</th>
-        </tr>
+          <tr>
+            <th>Room Name</th>
+            <th>Bookings</th>
+            <th>Room Fee (VNĐ)</th>
+            <th>Service Fee (VNĐ)</th>
+            <th>Total Revenue (VNĐ)</th>
+          </tr>
         </thead>
         <tbody>
-        {% if stats_data %}
-        {% for r in stats_data %}
-        <tr>
-            <td>{{ r.ngay if mode == 'day' else 'Tuần ' ~ r.tuan }}</td>
-            <td>{{ r.so_luot }}</td>
-            <td>{{ "{:,.0f}".format(r.tien_gio or 0) }} đ</td>
-            <td>{{ "{:,.0f}".format(r.tien_dv or 0) }} đ</td>
-            <td><strong>{{ "{:,.0f}".format(r.tong_doanh_thu or 0) }} đ</strong></td>
-        </tr>
-        {% endfor %}
-        {% else %}
-        <tr>
-            <td colspan="5" class="text-center text-warning">
-                <strong>Không có dữ liệu báo cáo trong khoảng thời gian này</strong>
-            </td>
-        </tr>
-        {% endif %}
+          {% for row in room_stats %}
+          <tr>
+            <td><strong>{{ row.tenphong }}</strong></td>
+            <td>{{ row.so_luot }}</td>
+            <td>{{ "{:,.0f}".format(row.tien_gio or 0) }}</td>
+            <td>{{ "{:,.0f}".format(row.tien_dv or 0) }}</td>
+            <td><strong>{{ "{:,.0f}".format(row.tong_doanh_thu or 0) }}</strong></td>
+          </tr>
+          {% endfor %}
         </tbody>
-    </table>
+      </table>
+    </div>
+  {% endif %}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-    function drawChart(canvasId, type, labelName, color) {
-        const el = document.getElementById(canvasId);
-        const rawLabels = el.dataset.labels;
-        const rawValues = el.dataset.values;
+  const nhanThoiGian = [
+    {% for s in stats_data %}
+      "{% if mode == 'week' %}Week {{ s.tuan }}/{{ s.nam }}{% else %}{{ s.ngay }}{% endif %}",
+    {% endfor %}
+  ];
+  const duLieuDoanhThu = [{% for s in stats_data %}{{ s.tong_doanh_thu or 0 }},{% endfor %}];
 
-        const labels = rawLabels ? rawLabels.split(',') : [];
-        const values = rawValues ? rawValues.split(',').map(Number) : [];
+  const nhanKhungGio = [{% for h in hourly_trend %}"{{ h.gio }}h",{% endfor %}];
+  const duLieuLuotDat = [{% for h in hourly_trend %}{{ h.so_luot or 0 }},{% endfor %}];
 
-        new Chart(el, {
-            type: type,
-            data: {
-                labels: labels,
-                datasets: [{
-                    label: labelName,
-                    data: values,
-                    borderColor: color,
-                    backgroundColor: color + '33',
-                    fill: type === 'line',
-                    tension: 0.3
-                }]
-            },
-            options: {
-                responsive: true,
-                scales: {y: {beginAtZero: true}}
-            }
-        });
-    }
+  if (nhanThoiGian.length > 0) {
+    new Chart(document.getElementById('revenueChart'), {
+      type: 'bar',
+      data: {
+        labels: nhanThoiGian,
+        datasets: [{
+          label: 'Revenue (VNĐ)',
+          data: duLieuDoanhThu,
+          backgroundColor: 'rgba(54, 162, 235, 0.35)',
+          borderColor: 'rgba(54, 162, 235, 1)',
+          borderWidth: 1,
+          maxBarThickness: 70
+        }]
+      },
+      options: { scales: { y: { beginAtZero: true } } }
+    });
 
-    drawChart('chartRevenue', 'bar', 'Doanh thu (VNĐ)', '#337ab7');
-    drawChart('chartUsage', 'line', 'Số lượt đặt phòng', '#5cb85c');
+    new Chart(document.getElementById('usageTrendChart'), {
+      type: 'line',
+      data: {
+        labels: nhanKhungGio,
+        datasets: [{
+          label: 'Number of Bookings',
+          data: duLieuLuotDat,
+          borderColor: 'rgba(75, 192, 75, 1)',
+          backgroundColor: 'rgba(75, 192, 75, 0.2)',
+          fill: true,
+          tension: 0.3
+        }]
+      },
+      options: {
+        scales: {
+          y: { beginAtZero: true, ticks: { stepSize: 1 } }
+        }
+      }
+    });
+  }
 </script>
 {% endblock %}

@@ -143,6 +143,7 @@ def login():
 @login_required
 def logout():
     # session.clear()
+    session.pop('admin_verified', None)
     logout_user()
     return redirect('/login')
 
@@ -338,6 +339,7 @@ def login_admin():
     u = dao.check_login(username=username, password=passwd)
     if u and u.role in [UserRoles.STAFF, UserRoles.OWNER]:
         login_user(user=u)
+        session['admin_verified'] = True
         return redirect('/admin')
     else:
         err_msg = "Tài khoản hoặc mật khẩu chưa đúng!"
@@ -347,6 +349,13 @@ def login_admin():
 @app.context_processor
 def inject_user_roles():
     return dict(UserRoles=UserRoles)
+
+@app.route('/admin-gate')
+def admin_gate():
+    session.pop('admin_verified',None)
+    return redirect('/admin')
+
+
 
 if __name__ == "__main__":
     app.run(debug=True, port=4300)
